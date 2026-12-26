@@ -87,6 +87,7 @@
 #include <QTextBrowser>
 #include <include/global/HTTPRequestHelper.hpp>
 #include "include/global/DeviceDetailsHelper.hpp"
+#include "include/ui/salfetka/SalfetkaStyle.h"
 
 MainWindow *UI_InitMainWindow() {
     auto *window = new MainWindow;
@@ -244,6 +245,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     setLogHighlighter(themeUsesDarkLog(Configs::dataManager->settingsRepo->theme));
     setupLogView();
     setupThemedIcons();
+
+    Salfetka::build(this, ui->verticalLayout_3, ui->horizontalLayout_2,
+                    {ui->toolButton_program, ui->toolButton_preferences, ui->toolButton_testing,
+                     ui->toolButton_routing, ui->toolButton_tools},
+                    ui->toolButton_startstop, ui->checkBox_VPN, ui->checkBox_SystemProxy, ui->data_view);
+    const auto repaintGlass = [this] { Salfetka::paint(this, themeManager()->tokens.surface.lightness() < 128); };
+    repaintGlass();
+    connect(themeManager(), &ThemeManager::themeChanged, this, repaintGlass);
     updateLogFilterFields();
     runOnThread([=, this] {
         log_process_loop();

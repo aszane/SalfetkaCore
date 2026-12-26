@@ -223,7 +223,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     }
 
     if (type == QEvent::Resize && obj == ui->toolButton_program) {
-        const int h = ui->toolButton_program->height();
+        const int h = 96; // SalfetkaCore: large start button
         if (h > 0 && ui->toolButton_startstop->height() != h) {
             ui->toolButton_startstop->setFixedSize(h, h);
         }

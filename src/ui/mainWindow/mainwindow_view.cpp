@@ -79,14 +79,14 @@ void MainWindow::applyTopBarMetrics() {
     if (usesTightLabels()) {
         uniformButtonWidth += 2 * fontMetrics().horizontalAdvance(' ');
     }
-    for (auto* b : menuButtons) b->setMinimumWidth(uniformButtonWidth);
+    for (auto* b : menuButtons) b->setMinimumWidth(0); // sidebar buttons share one width
 
     auto* centralLayout = centralWidget()->layout();
     // Nested layouts keep stale minimums until the next layout pass.
     centralLayout->activate();
     const QMargins margins = centralLayout->contentsMargins();
     // Top bar only: the rows below show profile names, and an explicit minimum never shrinks back (#2081).
-    const int topBarWidth = ui->horizontalLayout_2->minimumSize().width() + margins.left() + margins.right();
+    const int topBarWidth = centralLayout->minimumSize().width() + margins.left() + margins.right();
     setMinimumSize(qMax(designMinimumSize.width(), topBarWidth),
                    qMax(designMinimumSize.height(), minimumSizeHint().height()));
 }
@@ -363,7 +363,7 @@ void MainWindow::refresh_status(const QString &traffic_update) {
 }
 
 void MainWindow::refresh_window_title() {
-    QString title = software_name;
+    QString title = QStringLiteral("SalfetkaCore");
     if (const auto version = QStringLiteral(NKR_VERSION); !version.isEmpty()) title += QLatin1Char(' ') + version;
     if (Configs::KnownAdmin().value_or(false)) title += QStringLiteral(" [Admin]");
     setWindowTitle(title);
