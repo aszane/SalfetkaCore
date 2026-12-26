@@ -1,0 +1,91 @@
+name: SalfetkaCore Windows x64
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GO_VERSION: "1.27.5"
+  PROTOC_VERSION: "36.2"
+  QT: "6.12.1_legacy"
+jobs:
+  core:
+    runs-on: ubuntu-22.04
+    env:
+      DEST: ${{ github.workspace }}/deployment/windows-amd64
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+      - name: Go fork and protoc
+        run: |
+          set -euo pipefail
+          mkdir -p golang.org
+          curl -fL "https://github.com/throneproj/go/releases/download/go${GO_VERSION}_legacy/go${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C golang.org
+          echo "$PWD/golang.org/go/bin" >> "$GITHUB_PATH"
+          echo "GOTOOLCHAIN=local" >> "$GITHUB_ENV"
+          curl -fLso "$RUNNER_TEMP/protoc.zip" "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-x86_64.zip"
+          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+      - name: Build core
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          GOOS=windows GOARCH=amd64 ./script/build_go.sh
+          tar czf artifacts.tgz ./deployment
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: core
+          path: artifacts.tgz
+  app:
+    needs: core
+    runs-on: windows-2022
+    env:
+      DEST: ${{ github.workspace }}/deployment/windows-amd64
+      DEST_SUFFIX: windows-amd64
+      ARCH: x64
+      INPUT_VERSION: "1.4.7"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: SagerNet/sing-box-dashboard
+          ref: gh-pages
+          path: res/dashboard
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: core
+          path: download-artifact
+      - name: MSVC environment
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $bat = Join-Path $env:RUNNER_TEMP 'vc.cmd'
+          Set-Content $bat -Encoding ascii -Value "@call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 >nul && set"
+          $changed = foreach ($line in (& $bat)) {
+            $n, $v = $line -split '=', 2
+            if ($null -ne $v -and $v -cne [Environment]::GetEnvironmentVariable($n)) { "$n=$v" }
+          }
+          Add-Content $env:GITHUB_ENV -Value $changed
+      - name: Build app
+        shell: bash
+        run: |
+          rm -rf res/dashboard/.git
+          curl -fL -o qt.7z "https://github.com/throneproj/buildqt/releases/download/Qt_$QT/Qt_${QT}_x64.7z"
+          curl -fL -o openssl.7z https://github.com/throneproj/env_windows_legacy/releases/download/latest/openssl_x64.7z
+          7z x qt.7z
+          7z x openssl.7z
+          export CMAKE_PREFIX_PATH=$PWD/Qt/lib/cmake
+          export OPENSSL_ROOT_DIR=$PWD/openssl
+          mkdir build && cd build
+          curl -fLso srslist.h https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h
+          cmake -GNinja -DCMAKE_BUILD_TYPE=Release ..
+          ninja
+          cd ..
+          ./script/deploy_windows.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: SalfetkaCore-windows-x64
+          path: deployment/windows-amd64
+          if-no-files-found: error
